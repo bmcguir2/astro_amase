@@ -1,13 +1,21 @@
 {
   "downloads/AstroAmase_Lite_Integrated.ipynb": {
-    "edition": "General reference",
+    "edition": "Upload a spectrum",
+    "example_catalog_counts": [
+      333
+    ],
+    "bytes": 2142696,
+    "sha256": "eb4927b0171ca3475de4192b2dae974accbd9c3dbbf17b0b0335d27dd5841bcb"
+  },
+  "downloads/AstroAmase_Lite_Advanced.ipynb": {
+    "edition": "Advanced general notebook",
     "example_catalog_counts": [
       295,
       333,
       344
     ],
-    "bytes": 4508327,
-    "sha256": "d74206f8cded51b7ad4fe4e332f2fb3e3e823d5efe4d44b3977510891f27571d"
+    "bytes": 4520549,
+    "sha256": "5529a70b5219bb6c84b12fb2acf52aae77c4ac57bee306a2769fc34b1a65db51"
   },
   "downloads/AstroAmase_Lite_General_340_Ground_Options_v1.ipynb": {
     "edition": "General ground-state candidate",

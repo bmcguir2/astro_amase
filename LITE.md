@@ -1,9 +1,13 @@
-# AstroAmase Lite
+# Maintaining AstroAmase Lite
 
-Open the [Colab quick start](README.md) or the [instructions website](https://bmcguir2.github.io/astro_amase/) to choose a notebook and run a fit.
+The public entry point opens [the upload notebook in Colab](https://colab.research.google.com/github/bmcguir2/astro_amase/blob/astroamase-lite/docs/downloads/AstroAmase_Lite_Integrated.ipynb). The [project page](https://bmcguir2.github.io/astro_amase/) forwards visitors to the same notebook.
 
-## Maintainer checks
+Run the distribution checks from the repository root.
 
-Run `python3 -m unittest discover -s tests -p 'test_lite*.py' -v` from the repository root. The checks verify the four downloadable notebooks, the embedded analysis source, the catalog recipe checksums, and the instructions site. GitHub Actions runs the same checks. Changes to catalog selection, line intensities or fitting also require comparisons on representative spectra.
+```sh
+python3 -m unittest discover -s tests -p 'test_lite*.py' -v
+```
 
-For published fits, record the notebook edition and catalog provenance from the result ZIP. See the [software license and spectroscopy credits](LITE-NOTICES.md).
+To try a local change, open Colab and choose **File → Upload notebook**. Select the local copy of [the notebook](docs/downloads/AstroAmase_Lite_Integrated.ipynb). In a fresh CPU session, click **▶** beside **Upload a spectrum** and select a spectrum with a known result. Check the suggested assignments and open the plot from the downloaded ZIP.
+
+For changes to catalogs or the fitter, compare results on representative spectra and record the version and settings used. See the [software and spectroscopy credits](LITE-NOTICES.md).
