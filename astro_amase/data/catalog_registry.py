@@ -56,6 +56,17 @@ class CatalogEntry:
         return molecule
 
 
+def prefer_hyperfine_representation(matches, resolve_components):
+    """Choose between CDMS companion lists only when both match this frequency window."""
+    cdms_tags = {match[6] for match in matches if match[7] == "CDMS"}
+    suppressed = {
+        base if resolve_components else base + 200000
+        for base in cdms_tags
+        if base < 200000 and base + 200000 in cdms_tags
+    }
+    return [match for match in matches if match[7] != "CDMS" or match[6] not in suppressed]
+
+
 class CatalogRegistry:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -163,6 +174,20 @@ class CatalogRegistry:
             arrays[i] = joined[order]
         return tuple(arrays)
 
+    def spectroscopy_elements(self):
+        elements = {item.structure_key: item.elements for item in self.uploads if not item.smiles}
+        manifest = self.directory / "core_manifest.csv"
+        if manifest.is_file():
+            with manifest.open(newline="", encoding="utf-8-sig") as handle:
+                for row in csv.DictReader(handle):
+                    entry = self.by_tag.get((row["source"], int(row["save_tag"])))
+                    if entry and entry.smiles.startswith("CENSUS:"):
+                        atoms = json.loads(row["elements"])
+                        if not isinstance(atoms, list) or not atoms or not all(isinstance(a, str) for a in atoms):
+                            raise ValueError(f"Missing elemental composition for {entry.label}")
+                        elements[entry.smiles] = atoms
+        return elements
+
     def validate_structure_mode(self, enabled, model):
         if enabled:
             for item in self.uploads:
@@ -195,7 +220,8 @@ class CatalogRegistry:
         return low, high
 
     def validate_band(self, frequencies):
-        if self.band and (np.min(frequencies) < self.band[0] or np.max(frequencies) > self.band[1]):
+        if self.band and (np.min(frequencies) < np.nextafter(self.band[0], -np.inf) or
+                          np.max(frequencies) > np.nextafter(self.band[1], np.inf)):
             lo, hi = self.band
             raise ValueError(f"This catalog selection was verified only between {lo:g} and {hi:g} MHz. "
                              "Use the general core for other observing bands.")

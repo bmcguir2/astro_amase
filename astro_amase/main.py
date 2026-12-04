@@ -996,7 +996,7 @@ def run_pipeline(user_outputs: Dict[str, Any]) -> Dict[str, Any]:
         peak_data['peak_freqs_full'],
         user_outputs['consider_structure'],
         noise_is_dict=noise_is_dict,
-        spectroscopy_elements={u.structure_key: u.elements for u in registry.uploads if not u.smiles},
+        spectroscopy_elements=registry.spectroscopy_elements(),
         known_molecules=user_outputs.get('known_molecules', None),
         few_line_spectrum=user_outputs.get('few_line_spectrum', False),
     )

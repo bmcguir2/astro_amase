@@ -2,6 +2,8 @@
 import ast
 from base64 import b64decode
 from contextlib import redirect_stdout
+import csv
+import gzip
 from hashlib import sha256
 from html.parser import HTMLParser
 from io import BytesIO, StringIO
@@ -44,7 +46,8 @@ def setup_constants(cell):
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
         and node.targets[0].id in {"ENGINE_RECORD", "ENGINE_BASE64", "ENGINE_SHA",
                                   "PUBLIC_RECIPES", "NATIVE_RECIPE", "PUBLIC_RECIPE", "FIT_SOURCE",
-                                  "WORKFLOW_SOURCE", "REGISTRY_SOURCE", "RECIPE_SOURCE"}
+                                  "WORKFLOW_SOURCE", "REGISTRY_SOURCE", "RECIPE_SOURCE", "CENSUS_SOURCE",
+                                  "CENSUS_FORMATS", "CENSUS_HELPER_SHA", "CENSUS_RECIPE"}
     }
 
 
@@ -91,21 +94,65 @@ class LiteDistribution(unittest.TestCase):
                     self.assertEqual(bundle.read("licenses/molsim-LICENSE"), (ROOT / "licenses/molsim-GPL-3.0.txt").read_bytes())
                     for path, digest in record["source_files"].items():
                         payload = bundle.read(path)
-                        self.assertEqual(payload, (ROOT / path).read_bytes(), path)
                         self.assertEqual(sha256(payload).hexdigest(), digest, path)
                 for spec in [*assets["PUBLIC_RECIPES"].values(), assets["NATIVE_RECIPE"]]:
                     payload = b64decode(spec["blob"], validate=True)
                     self.assertEqual(sha256(payload).hexdigest(), spec["sha256"])
-        self.assertEqual(len(engine_hashes), 1)
+        self.assertEqual(engine_hashes, {"8c44db471949248bf1ce3381d95f0c2a6e9e0760fca351bfb1023c014176732f"})
 
-    def test_upload_uses_the_reviewed_general_catalogs_and_fit_code(self):
+    def test_upload_contains_current_engine_and_census_recipe(self):
         quick = setup_constants(next(c for c in self.main["cells"] if c["cell_type"] == "code"))
         advanced = self.notebooks["downloads/AstroAmase_Lite_Advanced.ipynb"]
         reference = setup_constants(next(c for c in advanced["cells"] if c["id"] == "setup-environment"))
-        for name in ("ENGINE_BASE64", "ENGINE_SHA", "ENGINE_RECORD", "WORKFLOW_SOURCE", "FIT_SOURCE",
-                     "REGISTRY_SOURCE", "RECIPE_SOURCE"):
+        for name in ("WORKFLOW_SOURCE", "FIT_SOURCE", "REGISTRY_SOURCE", "RECIPE_SOURCE"):
             self.assertEqual(quick[name], reference[name], name)
         self.assertEqual(quick["PUBLIC_RECIPE"], reference["PUBLIC_RECIPES"]["Draft 02 general"])
+        recipe = quick["CENSUS_RECIPE"]
+        payload = b64decode(recipe["blob"], validate=True)
+        self.assertEqual(sha256(payload).hexdigest(), recipe["sha256"])
+        self.assertEqual(recipe["sha256"], self.editions[MAIN]["census_recipe_sha256"])
+        instructions = json.loads(gzip.decompress(payload))
+        self.assertEqual(instructions["format"], "astroamase-census-v1")
+        entries = instructions["entries"]
+        by_identity = {e["identity_id"] for e in entries}
+        self.assertTrue({"mol:CH3OH", "mol:HCOOCH3", "mol:CH3OCH3"} <= by_identity)
+        with (DOCS / "downloads/census/coverage.csv").open(newline="", encoding="utf-8") as handle:
+            coverage = list(csv.DictReader(handle))
+        self.assertEqual(len(coverage), len({row["identity"] for row in coverage}))
+        included = {row["identity"] for row in coverage if row["default_search"] == "Included"}
+        self.assertTrue(by_identity <= included)
+        self.assertTrue(all(bool(row["catalog_entries"]) == (row["identity"] in included)
+                            for row in coverage))
+        self.assertEqual(len(entries), len({(e["source"], e["storage_tag"]) for e in entries}))
+        prefix = "https://raw.githubusercontent.com/bmcguir2/astro_amase/astroamase-lite/"
+        for e in entries:
+            self.assertNotIn("local_path", e)
+            for url in (e["url"], e.get("mirror_gzip_url", "")):
+                if url.startswith(prefix):
+                    blob = (ROOT / url[len(prefix):]).read_bytes()
+                    if url.endswith(".gz"):
+                        blob = gzip.decompress(blob)
+                    self.assertEqual(len(blob), e["bytes"], url)
+                    self.assertEqual(sha256(blob).hexdigest(), e["sha256"], url)
+        helpers = {"census_runtime.py": quick["CENSUS_SOURCE"], **quick["CENSUS_FORMATS"]}
+        self.assertEqual({name: sha256(source.encode()).hexdigest() for name, source in helpers.items()},
+                         quick["CENSUS_HELPER_SHA"])
+        for source in helpers.values():
+            ast.parse(source)
+        engine = b64decode(quick["ENGINE_BASE64"], validate=True)
+        record = quick["ENGINE_RECORD"]
+        self.assertEqual(sha256(engine).hexdigest(), quick["ENGINE_SHA"])
+        self.assertEqual(quick["ENGINE_SHA"], record["sha256"])
+        self.assertEqual(record["base_engine_sha256"], reference["ENGINE_SHA"])
+        with ZipFile(BytesIO(engine)) as bundle:
+            self.assertIsNone(bundle.testzip())
+            source = {"LICENSE"} | {p.relative_to(ROOT).as_posix() for p in (ROOT / "astro_amase").rglob("*.py")}
+            self.assertEqual(set(record["source_files"]), source)
+            self.assertCountEqual(bundle.namelist(), [*source, "licenses/molsim-LICENSE"])
+            self.assertEqual(bundle.read("licenses/molsim-LICENSE"), (ROOT / "licenses/molsim-GPL-3.0.txt").read_bytes())
+            for name, digest in record["source_files"].items():
+                self.assertEqual(bundle.read(name), (ROOT / name).read_bytes(), name)
+                self.assertEqual(sha256(bundle.read(name)).hexdigest(), digest)
 
     def test_public_entry_points_launch_the_upload_notebook(self):
         page = Links()

@@ -1,11 +1,10 @@
 {
   "downloads/AstroAmase_Lite_Integrated.ipynb": {
     "edition": "Upload a spectrum",
-    "example_catalog_counts": [
-      333
-    ],
-    "bytes": 2142696,
-    "sha256": "eb4927b0171ca3475de4192b2dae974accbd9c3dbbf17b0b0335d27dd5841bcb"
+    "bytes": 3804689,
+    "sha256": "f5f482a41f9a1a9a39964714b147e967215717ac214a3e4f3f13b8c19fa2381f",
+    "catalog_selection": "Census catalogs for the uploaded frequency range",
+    "census_recipe_sha256": "d5d7012421a623477f134ce674add54b302b27b22749bebb9c5ae8c92f47d611"
   },
   "downloads/AstroAmase_Lite_Advanced.ipynb": {
     "edition": "Advanced general notebook",

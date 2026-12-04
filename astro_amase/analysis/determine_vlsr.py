@@ -1753,7 +1753,7 @@ def find_vlsr(vlsr_choice, vlsrInput, temp_choice, tempInput, direc, freq_arr, i
         if bandwidth < 15000: #always setting extra_vlsr_checks to True if low bandwidth
             extra_vlsr_checks = True 
 
-        from ..data.catalog_registry import CatalogRegistry
+        from ..data.catalog_registry import CatalogRegistry, prefer_hyperfine_representation
         registry = CatalogRegistry(direc)
         registry.validate_band(freq_arr)
         registry.validate_temperature(tempInput)
@@ -1827,25 +1827,10 @@ def find_vlsr(vlsr_choice, vlsrInput, temp_choice, tempInput, direc, freq_arr, i
                     database_errs[match_idx], database_isos[match_idx], database_tags[match_idx], database_lists[match_idx],
                     database_vibs[match_idx],database_logints[match_idx]) #tuple of matched molecule data
                     load_candidate(database_names[match_idx], database_lists[match_idx], database_tags[match_idx])
-                    #consider_hyperfine = False
-                    #only consider strong lines with logint in .cat file > -5.1 (determined through some testing)
-                    #print(match_tu)
-                    if consider_hyperfine == True:
-                        if match_tu[-1] > -5.1:
-                            line_mols.append(match_tu)
-                    else:
-                        if match_tu[6] < 200000:  # Exclude hyperfine lines
-                            #if 'SO, a 1Î\x94, v = 0, 1' not in match_tu[0] and 'c-C3H2' not in match_tu[0] and 'CH3OCHO' not in match_tu[0] and 'c-CC13CH2' not in match_tu[0]: #'CH3OCHO' not in match_tu[0] and 
-                            rule_out_var = False
-                            for igm in igMols: #excluding problematic molecules for quality control
-                                if igm in match_tu[0]:
-                                    rule_out_var = True
-                            if rule_out_var == False:
-                                if match_tu[-1] > -5.1 and match_tu not in line_mols:
-                                    line_mols.append(match_tu)
+                    if match_tu[-1] > -5.1 and (consider_hyperfine or not any(name in match_tu[0] for name in igMols)):
+                        line_mols.append(match_tu)
 
-                allCans.append(line_mols) #store all candidates for each peak frequency within 250 km/s
-
+                allCans.append(prefer_hyperfine_representation(line_mols, consider_hyperfine))
 
         else:
             hasOutsideMol = False
@@ -1876,17 +1861,8 @@ def find_vlsr(vlsr_choice, vlsrInput, temp_choice, tempInput, direc, freq_arr, i
                         database_errs[match_idx], database_isos[match_idx], database_tags[match_idx], database_lists[match_idx],
                         database_vibs[match_idx],database_logints[match_idx])
                         load_candidate(database_names[match_idx], database_lists[match_idx], database_tags[match_idx])
-                        if consider_hyperfine == True:
-                            if match_tu[-1] > -5.1:
-                                line_mols.append(match_tu)
-                        else:
-                            if match_tu[6] < 200000:
-                                rule_out_var = False
-                                for igm in igMols:
-                                    if igm in match_tu[0]:
-                                        rule_out_var = True
-                                if match_tu[-1] > -5.1 and match_tu not in line_mols:
-                                    line_mols.append(match_tu)
+                        if match_tu[-1] > -5.1:
+                            line_mols.append(match_tu)
 
                 if hasOutsideMol:
                     start_idx = np.searchsorted(database_freqs_full, sorted_peak_freqs[i] + min_freq_threshold, side="left")
@@ -1902,7 +1878,7 @@ def find_vlsr(vlsr_choice, vlsrInput, temp_choice, tempInput, direc, freq_arr, i
                             if match_tu not in line_mols:
                                 line_mols.append(match_tu)
 
-                allCans.append(line_mols) #store all candidates for each peak frequency within 250 km/s
+                allCans.append(prefer_hyperfine_representation(line_mols, consider_hyperfine))
 
         #print(molDict)
 

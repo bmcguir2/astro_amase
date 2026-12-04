@@ -12,7 +12,7 @@ molecules at the determined observational parameters using molsim and stores the
 import os
 import shutil
 import pandas as pd
-from .catalog_registry import CatalogRegistry
+from .catalog_registry import CatalogRegistry, prefer_hyperfine_representation
 import pickle
 import gzip
 import numpy as np
@@ -218,7 +218,7 @@ def create_full_dataset(direc, spectrum_freqs, spectrum_ints,dv_value, dataScrap
     - Transition frequency within ±0.5 x dV_freq of observed line (VLSR-corrected)
     - Valid SMILES identifier (excludes molecules needing SMILES data)
     - Not a duplicate between CDMS and JPL (CDMS takes priority)
-    - Hyperfine catalogs excluded unless consider_hyperfine=True (based on linewdith)
+    - Linewidth selects between matching resolved and unresolved CDMS companions.
     - Must produce detectable peaks in simulated spectrum at given parameters
     
     Parameters
@@ -238,8 +238,8 @@ def create_full_dataset(direc, spectrum_freqs, spectrum_ints,dv_value, dataScrap
     dv_value_freq : float
         Line width in frequency units (MHz) for search window calculation.
     consider_hyperfine : bool
-        If True, include hyperfine catalogs (tag > 200000).
-        If False, exclude hyperfine catalogs.
+        If True, prefer resolved CDMS companions.
+        If False, prefer an unresolved companion when available.
     user_temp : float
         Excitation temperature (K) for spectral simulations.
     sourceSize : float
@@ -396,25 +396,17 @@ def create_full_dataset(direc, spectrum_freqs, spectrum_ints,dv_value, dataScrap
             database_vibs[match_idx])
 
             smi_to_test = database_smiles[match_idx]
-            is_upload = database_lists[match_idx] == 'LOCAL'
-            if is_upload and not consider_structure:
+            if not consider_structure:
                 tested_smiles[smi_to_test] = False
-            elif smi_to_test not in tested_smiles: #ensuring that the molecule can be properly embedded by VICGAE, otherwise ignoring
-                try: 
-                    vicgae_model.embed_smiles(database_smiles[match_idx])
-                    tested_smiles[smi_to_test] = False #no issues with embedding
-                except:
-                    tested_smiles[smi_to_test] = True #issues with embedding
-                    #print('failed embedding', database_smiles[match_idx])
+            elif smi_to_test not in tested_smiles:
+                try:
+                    vicgae_model.embed_smiles(smi_to_test)
+                    tested_smiles[smi_to_test] = False
+                except Exception:
+                    tested_smiles[smi_to_test] = True
 
-            if database_names[match_idx] not in ignore_mol_list and tested_smiles[smi_to_test] == False:
-                if consider_hyperfine == True:
-                    line_mols.append(match_tu)
-                else:
-                    is_hyperfine = (registry.by_tag['LOCAL', int(match_tu[6])].upload.hyperfine_resolved
-                                    if is_upload else match_tu[6] >= 200000)
-                    if not is_hyperfine:
-                        line_mols.append(match_tu)
+            if database_names[match_idx] not in ignore_mol_list and not tested_smiles[smi_to_test]:
+                line_mols.append(match_tu)
             else:
                 ignoreMolDict[database_names[match_idx]] = True
 
@@ -429,14 +421,7 @@ def create_full_dataset(direc, spectrum_freqs, spectrum_ints,dv_value, dataScrap
         jpl_with_matching_cdms = [tup for tup in jpl_tuples if (tup[2], tup[5], tup[8]) in cdms_keys]
 
 
-        tag_to_tuple = {tup[6]: tup for tup in line_mols if tup[7] == 'CDMS'}
-        non_hyperfine_match = []
-
-        for ta in tag_to_tuple:
-            if ta > 200000:
-                base_tag = ta - 200000
-                if base_tag in tag_to_tuple:
-                    non_hyperfine_match.append(tag_to_tuple[base_tag])
+        line_mols = prefer_hyperfine_representation(line_mols, consider_hyperfine)
 
         local_molecule_count = (len(row) - 2) // 9
         #print(local_molecule_count)
@@ -451,13 +436,13 @@ def create_full_dataset(direc, spectrum_freqs, spectrum_ints,dv_value, dataScrap
         ]
         line_mols_final = []
         for lmf in line_mols:
-            if lmf not in jpl_with_matching_cdms and lmf not in matching_mols and lmf not in non_hyperfine_match:
+            if lmf not in jpl_with_matching_cdms and lmf not in matching_mols:
                 line_mols_final.append(lmf)
 
         #adding molecule information to the dataset row
         for lmf in line_mols_final:
             outsider = False
-            if lmf[7] == 'LOCAL' or ('.' not in lmf[2] and 'NEED' not in lmf[2]):
+            if not consider_structure or lmf[7] == 'LOCAL' or ('.' not in lmf[2] and 'NEED' not in lmf[2]):
                 #if outsider == False:
                 row.append(lmf[0])
                 row.append(lmf[0])
